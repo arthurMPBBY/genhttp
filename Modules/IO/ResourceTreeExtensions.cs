@@ -11,50 +11,21 @@ public static class ResourceTreeExtensions
     /// the given container, according to the specified routing target.
     /// </summary>
     /// <remarks>
-    /// If a node or resource is found, the target is advanced to its last
-    /// segment. Otherwise the target is left as it is, so that other handlers
-    /// can still route the request.
+    /// If <paramref name="advance" /> is <c>true</c> and a node or resource is
+    /// found, the target is advanced to its last segment. Otherwise the target
+    /// is left as it is, so that other handlers can still route the request.
     /// </remarks>
     /// <param name="node">The node used to resolve the target</param>
     /// <param name="target">The target to be resolved</param>
+    /// <param name="advance">Whether to advance the target if a node or resource is found</param>
     /// <returns>A tuple of the node and resource resolved from the container (or both null, if they could not be resolved)</returns>
-    public static async ValueTask<(IResourceContainer? node, IResource? resource)> FindAsync(this IResourceContainer node, IRequestTarget target)
-    {
-        var (found, resource, depth) = await ResolveAsync(node, target);
-
-        if (found is not null)
-        {
-            target.Advance(depth);
-        }
-
-        return (found, resource);
-    }
-
-    /// <summary>
-    /// Resolves the same node and/or resource as <see cref="FindAsync" />,
-    /// but never advances the target.
-    /// </summary>
-    /// <remarks>
-    /// To be used by handlers that might still pass on the request after
-    /// a node has been found, e.g. because it does not contain an index file.
-    /// </remarks>
-    /// <param name="node">The node used to resolve the target</param>
-    /// <param name="target">The target to be resolved</param>
-    /// <returns>A tuple of the node and resource resolved from the container (or both null, if they could not be resolved)</returns>
-    public static async ValueTask<(IResourceContainer? node, IResource? resource)> PeekAsync(this IResourceContainer node, IRequestTarget target)
-    {
-        var (found, resource, _) = await ResolveAsync(node, target);
-
-        return (found, resource);
-    }
-
-    private static async ValueTask<(IResourceContainer? node, IResource? resource, int depth)> ResolveAsync(IResourceContainer node, IRequestTarget target)
+    public static async ValueTask<(IResourceContainer? node, IResource? resource)> FindAsync(this IResourceContainer node, IRequestTarget target, bool advance = true)
     {
         var current = target.Next(0);
 
         if (current is null)
         {
-            return (node, null, 0);
+            return (node, null);
         }
 
         var depth = 0;
@@ -67,7 +38,7 @@ public static class ResourceTreeExtensions
 
             if (childNode is null)
             {
-                return (null, null, depth);
+                return (null, null);
             }
 
             node = childNode;
@@ -79,10 +50,22 @@ public static class ResourceTreeExtensions
 
         if (resource is not null)
         {
-            return (node, resource, depth);
+            if (advance && depth > 0)
+            {
+                target.Advance(depth);
+            }
+
+            return (node, resource);
         }
 
-        return (await node.TryGetNodeAsync(current.Value), null, depth);
+        var foundNode = await node.TryGetNodeAsync(current.Value);
+
+        if (foundNode is not null && advance && depth > 0)
+        {
+            target.Advance(depth);
+        }
+
+        return (foundNode, null);
     }
 
 }

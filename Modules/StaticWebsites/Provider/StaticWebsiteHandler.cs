@@ -46,7 +46,7 @@ public sealed class StaticWebsiteHandler : IHandler
 
         if (target.HasTrailingSlash)
         {
-            var (node, _) = await Tree.PeekAsync(target);
+            var (node, _) = await Tree.FindAsync(target, advance: false);
 
             if (node != null)
             {

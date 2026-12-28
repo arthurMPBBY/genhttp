@@ -80,16 +80,24 @@ public sealed class VirtualTreeTests
     }
 
     [TestMethod]
-    public async Task TestPeekKeepsTarget()
+    public async Task TestFindWithoutAdvanceKeepsTarget()
     {
-        var target = GetTarget("/one/two/file.txt");
+        var tree = CreateNestedTree();
 
-        var (node, resource) = await CreateNestedTree().PeekAsync(target);
+        var file = GetTarget("/one/two/file.txt");
+
+        var (fileNode, resource) = await tree.FindAsync(file, advance: false);
+
+        Assert.IsNotNull(fileNode);
+        Assert.IsNotNull(resource);
+        Assert.AreEqual("one", file.Current?.ToString());
+
+        var folder = GetTarget("/one/two/");
+
+        var (node, _) = await tree.FindAsync(folder, advance: false);
 
         Assert.IsNotNull(node);
-        Assert.IsNotNull(resource);
-
-        Assert.AreEqual("one", target.Current?.ToString());
+        Assert.AreEqual("one", folder.Current?.ToString());
     }
 
     [TestMethod]

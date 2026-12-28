@@ -151,20 +151,6 @@ public sealed class VirtualTreeTests
     }
 
     [TestMethod]
-    public async Task TestFindWithDefaultTryPeekNextFallback()
-    {
-        var tree = CreateNestedTree();
-
-        var target = new DelegatingTarget(GetTarget("/one/two/file.txt"));
-
-        var (node, resource) = await tree.FindAsync(target);
-
-        Assert.IsNotNull(node);
-        Assert.IsNotNull(resource);
-        Assert.AreEqual("file.txt", target.Current?.ToString());
-    }
-
-    [TestMethod]
     public void TestRequestTargetAdvanceMultiSegment()
     {
         var target = GetTarget("/one/two/three/four");
@@ -275,25 +261,6 @@ public sealed class VirtualTreeTests
 
             return await inner.TryGetResourceAsync(segment);
         }
-
-    }
-
-    private sealed class DelegatingTarget(IRequestTarget inner) : IRequestTarget
-    {
-
-        public PathSegment? Current => inner.Current;
-
-        public bool IsLast => inner.IsLast;
-
-        public bool HasTrailingSlash => inner.HasTrailingSlash;
-
-        public void Advance(int segments = 1) => inner.Advance(segments);
-
-        public PathSegment? Next(int offset) => inner.Next(offset);
-
-        public IRequestTarget CopyAndAppend(ReadOnlyMemory<byte> suffix) => inner.CopyAndAppend(suffix);
-
-        public string AsString(bool decode = true, bool remainingOnly = false) => inner.AsString(decode, remainingOnly);
 
     }
 

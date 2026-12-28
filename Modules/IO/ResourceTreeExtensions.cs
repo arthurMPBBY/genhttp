@@ -28,35 +28,9 @@ public static class ResourceTreeExtensions
             return new((node, null));
         }
 
-        if (target.IsLast)
-        {
-            return ResolveLeaf(node, current.Value, target, 0, advance);
-        }
-
-        var firstNodeTask = node.TryGetNodeAsync(current.Value);
-
-        if (!firstNodeTask.IsCompletedSuccessfully)
-        {
-            return ContinueNodeAsync(firstNodeTask, target, default, hasSegment: false, cursor: 0, depth: 0, advance);
-        }
-
-        var childNode = firstNodeTask.Result;
-
-        if (childNode is null)
-        {
-            return default;
-        }
-
-        node = childNode;
-
+        var segment = current.Value;
         var cursor = 0;
-
-        if (!target.TryPeekNext(ref cursor, out var segment))
-        {
-            return new((node, null));
-        }
-
-        var depth = 1;
+        var depth = 0;
 
         while (target.TryPeekNext(ref cursor, out var next))
         {
@@ -64,10 +38,10 @@ public static class ResourceTreeExtensions
 
             if (!childTask.IsCompletedSuccessfully)
             {
-                return ContinueNodeAsync(childTask, target, next, hasSegment: true, cursor, depth + 1, advance);
+                return FindSlowAsync(childTask, target, next, cursor, depth + 1, advance);
             }
 
-            childNode = childTask.Result;
+            var childNode = childTask.Result;
 
             if (childNode is null)
             {
@@ -79,78 +53,49 @@ public static class ResourceTreeExtensions
             depth++;
         }
 
-        return ResolveLeaf(node, segment, target, depth, advance);
-    }
-
-    private static ValueTask<(IResourceContainer? node, IResource? resource)> ResolveLeaf(IResourceContainer node, PathSegment segment, IRequestTarget target, int depth, bool advance)
-    {
         var resourceTask = node.TryGetResourceAsync(segment);
 
         if (!resourceTask.IsCompletedSuccessfully)
         {
-            return ContinueResourceAsync(resourceTask, node, segment, target, depth, advance);
+            return ResolveLeafSlowAsync(resourceTask, node, segment, target, depth, advance);
         }
 
         var resource = resourceTask.Result;
 
         if (resource is not null)
         {
-            if (advance && depth > 0)
-            {
-                target.Advance(depth);
-            }
-
-            return new((node, resource));
+            return new(Complete(node, resource, target, depth, advance));
         }
 
         var nodeTask = node.TryGetNodeAsync(segment);
 
         if (!nodeTask.IsCompletedSuccessfully)
         {
-            return ContinueFinalNodeAsync(nodeTask, target, depth, advance);
+            return ResolveNodeSlowAsync(nodeTask, target, depth, advance);
         }
 
-        var foundNode = nodeTask.Result;
-
-        if (foundNode is not null && advance && depth > 0)
-        {
-            target.Advance(depth);
-        }
-
-        return new((foundNode, null));
+        return new(Complete(nodeTask.Result, null, target, depth, advance));
     }
 
-    private static async ValueTask<(IResourceContainer? node, IResource? resource)> ContinueNodeAsync(ValueTask<IResourceNode?> pending, IRequestTarget target, PathSegment segment, bool hasSegment, int cursor, int depth, bool advance)
+    private static async ValueTask<(IResourceContainer? node, IResource? resource)> FindSlowAsync(
+        ValueTask<IResourceNode?> pending, IRequestTarget target, PathSegment segment, int cursor, int depth, bool advance)
     {
-        var childNode = await pending;
+        IResourceContainer? node = await pending;
 
-        if (childNode is null)
+        if (node is null)
         {
-            return (null, null);
-        }
-
-        IResourceContainer node = childNode;
-
-        if (!hasSegment)
-        {
-            if (!target.TryPeekNext(ref cursor, out segment))
-            {
-                return (node, null);
-            }
-
-            depth++;
+            return default;
         }
 
         while (target.TryPeekNext(ref cursor, out var next))
         {
-            childNode = await node.TryGetNodeAsync(segment);
+            node = await node.TryGetNodeAsync(segment);
 
-            if (childNode is null)
+            if (node is null)
             {
-                return (null, null);
+                return default;
             }
 
-            node = childNode;
             segment = next;
             depth++;
         }
@@ -159,58 +104,38 @@ public static class ResourceTreeExtensions
 
         if (resource is not null)
         {
-            if (advance && depth > 0)
-            {
-                target.Advance(depth);
-            }
-
-            return (node, resource);
+            return Complete(node, resource, target, depth, advance);
         }
 
-        var foundNode = await node.TryGetNodeAsync(segment);
-
-        if (foundNode is not null && advance && depth > 0)
-        {
-            target.Advance(depth);
-        }
-
-        return (foundNode, null);
+        return Complete(await node.TryGetNodeAsync(segment), null, target, depth, advance);
     }
 
-    private static async ValueTask<(IResourceContainer? node, IResource? resource)> ContinueResourceAsync(ValueTask<IResource?> pending, IResourceContainer node, PathSegment segment, IRequestTarget target, int depth, bool advance)
+    private static async ValueTask<(IResourceContainer? node, IResource? resource)> ResolveLeafSlowAsync(
+        ValueTask<IResource?> pending, IResourceContainer node, PathSegment segment, IRequestTarget target, int depth, bool advance)
     {
         var resource = await pending;
 
         if (resource is not null)
         {
-            if (advance && depth > 0)
-            {
-                target.Advance(depth);
-            }
-
-            return (node, resource);
+            return Complete(node, resource, target, depth, advance);
         }
 
-        var foundNode = await node.TryGetNodeAsync(segment);
-
-        if (foundNode is not null && advance && depth > 0)
-        {
-            target.Advance(depth);
-        }
-
-        return (foundNode, null);
+        return Complete(await node.TryGetNodeAsync(segment), null, target, depth, advance);
     }
 
-    private static async ValueTask<(IResourceContainer? node, IResource? resource)> ContinueFinalNodeAsync(ValueTask<IResourceNode?> pending, IRequestTarget target, int depth, bool advance)
-    {
-        var foundNode = await pending;
+    private static async ValueTask<(IResourceContainer? node, IResource? resource)> ResolveNodeSlowAsync(
+        ValueTask<IResourceNode?> pending, IRequestTarget target, int depth, bool advance)
+        => Complete(await pending, null, target, depth, advance);
 
-        if (foundNode is not null && advance && depth > 0)
+    private static (IResourceContainer? node, IResource? resource) Complete(
+        IResourceContainer? node, IResource? resource, IRequestTarget target, int depth, bool advance)
+    {
+        if (node is not null && advance && depth > 0)
         {
             target.Advance(depth);
         }
 
-        return (foundNode, null);
+        return (node, resource);
     }
 
 }

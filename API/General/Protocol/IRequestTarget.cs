@@ -56,19 +56,7 @@ public interface IRequestTarget
     /// <param name="cursor">Opaque cursor state maintained across calls</param>
     /// <param name="segment">The next path segment, if one exists</param>
     /// <returns><c>true</c> if another segment was read; otherwise <c>false</c></returns>
-    bool TryPeekNext(ref int cursor, out PathSegment segment)
-    {
-        var next = Next(++cursor);
-
-        if (next is not null)
-        {
-            segment = next.Value;
-            return true;
-        }
-
-        segment = default;
-        return false;
-    }
+    bool TryPeekNext(ref int cursor, out PathSegment segment);
 
     /// <summary>
     /// Creates a new routing target with the given suffix appended.

@@ -47,6 +47,10 @@ public sealed class ListingTests
         var content = await response.GetContentAsync();
 
         AssertX.Contains("..", content);
+
+        using var nestedResponse = await runner.GetResponseAsync("/Subdirectory/Nested/");
+
+        AssertX.Contains("..", await nestedResponse.GetContentAsync());
     }
 
     /// <summary>
@@ -103,7 +107,7 @@ public sealed class ListingTests
 
         Directory.CreateDirectory(tempFolder);
 
-        Directory.CreateDirectory(Path.Combine(tempFolder, "Subdirectory"));
+        Directory.CreateDirectory(Path.Combine(tempFolder, "Subdirectory", "Nested"));
 
         Directory.CreateDirectory(Path.Combine(tempFolder, "With Spaces"));
 

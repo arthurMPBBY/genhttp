@@ -2,6 +2,7 @@
 using GenHTTP.Api.Infrastructure;
 using GenHTTP.Modules.Files;
 using GenHTTP.Modules.IO;
+using GenHTTP.Modules.Layouting;
 using GenHTTP.Testing.Acceptance.Utilities;
 
 namespace GenHTTP.Testing.Acceptance.Modules.Files;
@@ -88,6 +89,33 @@ public sealed class AssetsTreeTests
         using var response = await runner.GetResponseAsync("/Resources/nah/");
 
         await response.AssertStatusAsync(HttpStatusCode.NotFound);
+    }
+
+    [TestMethod]
+    [MultiEngineTest]
+    public async Task TestTreesWithSameFolder(ServerEngine engine)
+    {
+        var first = VirtualTree.Create()
+                               .Add("assets", VirtualTree.Create().Add("a.js", Resource.FromString("A")));
+
+        var second = VirtualTree.Create()
+                                .Add("assets", VirtualTree.Create().Add("b.js", Resource.FromString("B")));
+
+        var layout = Layout.Create()
+                           .Add(Assets.From(first))
+                           .Add(Assets.From(second));
+
+        await using var runner = await TestHost.RunAsync(layout, engine: engine);
+
+        using var firstResponse = await runner.GetResponseAsync("/assets/a.js");
+
+        await firstResponse.AssertStatusAsync(HttpStatusCode.OK);
+        Assert.AreEqual("A", await firstResponse.GetContentAsync());
+
+        using var secondResponse = await runner.GetResponseAsync("/assets/b.js");
+
+        await secondResponse.AssertStatusAsync(HttpStatusCode.OK);
+        Assert.AreEqual("B", await secondResponse.GetContentAsync());
     }
 
     [TestMethod]

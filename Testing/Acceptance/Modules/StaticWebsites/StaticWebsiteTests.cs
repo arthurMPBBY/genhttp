@@ -1,6 +1,7 @@
 ﻿using System.Net;
 using GenHTTP.Api.Infrastructure;
 using GenHTTP.Modules.IO;
+using GenHTTP.Modules.Layouting;
 using GenHTTP.Modules.StaticWebsites;
 using GenHTTP.Testing.Acceptance.Utilities;
 
@@ -41,6 +42,28 @@ public sealed class StaticWebsiteTests
 
         using var subIndexResponse = await runner.GetResponseAsync("/sub/");
         await subIndexResponse.AssertStatusAsync(HttpStatusCode.NotFound);
+    }
+
+    [TestMethod]
+    [MultiEngineTest]
+    public async Task TestIndexInNextWebsite(ServerEngine engine)
+    {
+        var first = VirtualTree.Create()
+                               .Add("docs", VirtualTree.Create().Add("api", VirtualTree.Create()));
+
+        var second = VirtualTree.Create()
+                                .Add("docs", VirtualTree.Create().Add("api", VirtualTree.Create().Add("index.html", Resource.FromString("API"))));
+
+        var layout = Layout.Create()
+                           .Add(StaticWebsite.From(first))
+                           .Add(StaticWebsite.From(second));
+
+        await using var runner = await TestHost.RunAsync(layout, engine: engine);
+
+        using var response = await runner.GetResponseAsync("/docs/api/");
+
+        await response.AssertStatusAsync(HttpStatusCode.OK);
+        Assert.AreEqual("API", await response.GetContentAsync());
     }
 
     [TestMethod]

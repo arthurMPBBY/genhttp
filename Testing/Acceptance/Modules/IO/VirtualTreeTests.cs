@@ -47,6 +47,52 @@ public sealed class VirtualTreeTests
     }
 
     [TestMethod]
+    public async Task TestFindAdvancesOnMatch()
+    {
+        var tree = CreateNestedTree();
+
+        var file = GetTarget("/one/two/file.txt");
+
+        var (_, resource) = await tree.FindAsync(file);
+
+        Assert.IsNotNull(resource);
+        Assert.AreEqual("file.txt", file.Current?.ToString());
+
+        var folder = GetTarget("/one/two/");
+
+        var (node, _) = await tree.FindAsync(folder);
+
+        Assert.IsNotNull(node);
+        Assert.AreEqual("two", folder.Current?.ToString());
+    }
+
+    [TestMethod]
+    public async Task TestFindKeepsTargetIfNotFound()
+    {
+        var target = GetTarget("/one/two/other.txt");
+
+        var (node, resource) = await CreateNestedTree().FindAsync(target);
+
+        Assert.IsNull(node);
+        Assert.IsNull(resource);
+
+        Assert.AreEqual("one", target.Current?.ToString());
+    }
+
+    [TestMethod]
+    public async Task TestPeekKeepsTarget()
+    {
+        var target = GetTarget("/one/two/file.txt");
+
+        var (node, resource) = await CreateNestedTree().PeekAsync(target);
+
+        Assert.IsNotNull(node);
+        Assert.IsNotNull(resource);
+
+        Assert.AreEqual("one", target.Current?.ToString());
+    }
+
+    [TestMethod]
     [MultiEngineTest]
     public async Task TestUsage(ServerEngine engine)
     {
@@ -63,6 +109,15 @@ public sealed class VirtualTreeTests
         using var response = await host.GetResponseAsync();
 
         await response.AssertStatusAsync(HttpStatusCode.OK);
+    }
+
+    private static IResourceTree CreateNestedTree()
+    {
+        var two = VirtualTree.Create().Add("file.txt", Resource.FromString("Content"));
+
+        return VirtualTree.Create()
+                          .Add("one", VirtualTree.Create().Add("two", two))
+                          .Build();
     }
 
     private static IRequestTarget GetTarget(string path)

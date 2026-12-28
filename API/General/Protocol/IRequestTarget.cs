@@ -46,6 +46,31 @@ public interface IRequestTarget
     PathSegment? Next(int offset);
 
     /// <summary>
+    /// Peeks at the next segment after <see cref="Current" /> using an opaque cursor,
+    /// advancing the cursor so repeated calls walk the remaining segments in linear time.
+    /// </summary>
+    /// <remarks>
+    /// Pass <c>0</c> on the first call to read the segment immediately following
+    /// <see cref="Current" />.
+    /// </remarks>
+    /// <param name="cursor">Opaque cursor state maintained across calls</param>
+    /// <param name="segment">The next path segment, if one exists</param>
+    /// <returns><c>true</c> if another segment was read; otherwise <c>false</c></returns>
+    bool TryPeekNext(ref int cursor, out PathSegment segment)
+    {
+        var next = Next(++cursor);
+
+        if (next is not null)
+        {
+            segment = next.Value;
+            return true;
+        }
+
+        segment = default;
+        return false;
+    }
+
+    /// <summary>
     /// Creates a new routing target with the given suffix appended.
     /// </summary>
     /// <remarks>

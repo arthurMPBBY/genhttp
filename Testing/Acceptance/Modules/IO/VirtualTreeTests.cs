@@ -47,6 +47,130 @@ public sealed class VirtualTreeTests
     }
 
     [TestMethod]
+    public async Task TestFindAdvancesOnMatch()
+    {
+        var tree = CreateNestedTree();
+
+        var file = GetTarget("/one/two/file.txt");
+
+        var (_, resource) = await tree.FindAsync(file);
+
+        Assert.IsNotNull(resource);
+        Assert.AreEqual("file.txt", file.Current?.ToString());
+
+        var folder = GetTarget("/one/two/");
+
+        var (node, _) = await tree.FindAsync(folder);
+
+        Assert.IsNotNull(node);
+        Assert.AreEqual("two", folder.Current?.ToString());
+    }
+
+    [TestMethod]
+    public async Task TestFindKeepsTargetIfNotFound()
+    {
+        var target = GetTarget("/one/two/other.txt");
+
+        var (node, resource) = await CreateNestedTree().FindAsync(target);
+
+        Assert.IsNull(node);
+        Assert.IsNull(resource);
+
+        Assert.AreEqual("one", target.Current?.ToString());
+    }
+
+    [TestMethod]
+    public async Task TestFindWithoutAdvanceKeepsTarget()
+    {
+        var tree = CreateNestedTree();
+
+        var file = GetTarget("/one/two/file.txt");
+
+        var (fileNode, resource) = await tree.FindAsync(file, advance: false);
+
+        Assert.IsNotNull(fileNode);
+        Assert.IsNotNull(resource);
+        Assert.AreEqual("one", file.Current?.ToString());
+
+        var folder = GetTarget("/one/two/");
+
+        var (node, _) = await tree.FindAsync(folder, advance: false);
+
+        Assert.IsNotNull(node);
+        Assert.AreEqual("one", folder.Current?.ToString());
+    }
+
+    [TestMethod]
+    public async Task TestFindAsyncContainer()
+    {
+        var tree = new AsyncResourceContainer(CreateNestedTree());
+
+        var file = GetTarget("/one/two/file.txt");
+
+        var (fileNode, resource) = await tree.FindAsync(file);
+
+        Assert.IsNotNull(fileNode);
+        Assert.IsNotNull(resource);
+        Assert.AreEqual("file.txt", file.Current?.ToString());
+
+        var folder = GetTarget("/one/two/");
+
+        var (node, folderRes) = await tree.FindAsync(folder);
+
+        Assert.IsNotNull(node);
+        Assert.IsNull(folderRes);
+        Assert.AreEqual("two", folder.Current?.ToString());
+
+        var singleFile = GetTarget("/file.txt");
+
+        var (singleNode, singleResource) = await new AsyncResourceContainer(VirtualTree.Create().Add("file.txt", Resource.FromString("x")).Build()).FindAsync(singleFile);
+
+        Assert.IsNotNull(singleNode);
+        Assert.IsNotNull(singleResource);
+
+        var singleFolder = GetTarget("/one/");
+
+        var (foundSingleFolder, _) = await tree.FindAsync(singleFolder);
+
+        Assert.IsNotNull(foundSingleFolder);
+
+        var missMid = GetTarget("/one/missing/file.txt");
+
+        var (missMidNode, missMidRes) = await tree.FindAsync(missMid);
+
+        Assert.IsNull(missMidNode);
+        Assert.IsNull(missMidRes);
+        Assert.AreEqual("one", missMid.Current?.ToString());
+
+        var missFirst = GetTarget("/missing/two/file.txt");
+
+        var (missFirstNode, _) = await tree.FindAsync(missFirst);
+
+        Assert.IsNull(missFirstNode);
+        Assert.AreEqual("missing", missFirst.Current?.ToString());
+    }
+
+    [TestMethod]
+    public void TestRequestTargetAdvanceMultiSegment()
+    {
+        var target = GetTarget("/one/two/three/four");
+
+        target.Advance(0);
+        Assert.AreEqual("one", target.Current?.ToString());
+
+        target.Advance(2);
+        Assert.AreEqual("three", target.Current?.ToString());
+
+        target.Advance(5);
+        Assert.IsNull(target.Current);
+
+        var trailing = GetTarget("/one/two/");
+
+        trailing.Advance(2);
+        Assert.IsNull(trailing.Current);
+    }
+
+    [TestMethod]
     [MultiEngineTest]
     public async Task TestUsage(ServerEngine engine)
     {
@@ -65,6 +189,15 @@ public sealed class VirtualTreeTests
         await response.AssertStatusAsync(HttpStatusCode.OK);
     }
 
+    private static IResourceTree CreateNestedTree()
+    {
+        var two = VirtualTree.Create().Add("file.txt", Resource.FromString("Content"));
+
+        return VirtualTree.Create()
+                          .Add("one", VirtualTree.Create().Add("two", two))
+                          .Build();
+    }
+
     private static IRequestTarget GetTarget(string path)
     {
         var target = new RequestTarget();
@@ -72,5 +205,63 @@ public sealed class VirtualTreeTests
 
         return target;
     }
-    
+
+    private sealed class AsyncResourceContainer(IResourceContainer inner) : IResourceContainer
+    {
+
+        public DateTime? Modified => inner.Modified;
+
+        public ValueTask<IReadOnlyCollection<IResourceNode>> GetNodes() => inner.GetNodes();
+
+        public ValueTask<IReadOnlyCollection<IResource>> GetResources() => inner.GetResources();
+
+        public async ValueTask<IResourceNode?> TryGetNodeAsync(PathSegment segment)
+        {
+            await Task.Yield();
+
+            var node = await inner.TryGetNodeAsync(segment);
+
+            return node is not null ? new AsyncResourceNode(node) : null;
+        }
+
+        public async ValueTask<IResource?> TryGetResourceAsync(PathSegment segment)
+        {
+            await Task.Yield();
+
+            return await inner.TryGetResourceAsync(segment);
+        }
+
+    }
+
+    private sealed class AsyncResourceNode(IResourceNode inner) : IResourceNode
+    {
+
+        public string Name => inner.Name;
+
+        public IResourceContainer Parent => inner.Parent;
+
+        public DateTime? Modified => inner.Modified;
+
+        public ValueTask<IReadOnlyCollection<IResourceNode>> GetNodes() => inner.GetNodes();
+
+        public ValueTask<IReadOnlyCollection<IResource>> GetResources() => inner.GetResources();
+
+        public async ValueTask<IResourceNode?> TryGetNodeAsync(PathSegment segment)
+        {
+            await Task.Yield();
+
+            var node = await inner.TryGetNodeAsync(segment);
+
+            return node is not null ? new AsyncResourceNode(node) : null;
+        }
+
+        public async ValueTask<IResource?> TryGetResourceAsync(PathSegment segment)
+        {
+            await Task.Yield();
+
+            return await inner.TryGetResourceAsync(segment);
+        }
+
+    }
+
 }

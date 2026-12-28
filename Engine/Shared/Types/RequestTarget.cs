@@ -95,12 +95,91 @@ public sealed class RequestTarget : IRequestTarget
         return null;
     }
 
+    public bool TryPeekNext(ref int cursor, out PathSegment segment)
+    {
+        if (Current == null)
+        {
+            segment = default;
+            return false;
+        }
+
+        var span = _path.Bytes.Span;
+        var length = span.Length;
+        var i = cursor == 0 ? _offset : cursor;
+
+        while (i < length && span[i] == (byte)'/')
+        {
+            i++;
+        }
+
+        if (i >= length)
+        {
+            cursor = length;
+            segment = default;
+            return false;
+        }
+
+        var start = i;
+        var idx = span[i..].IndexOf((byte)'/');
+
+        if (idx < 0)
+        {
+            cursor = length;
+            segment = new(_path.Bytes.Slice(start, length - start));
+        }
+        else
+        {
+            cursor = start + idx;
+            segment = new(_path.Bytes.Slice(start, idx));
+        }
+
+        return true;
+    }
+
     public void Advance(int segments = 1)
     {
-        while (segments-- > 0 && Current != null)
+        if (segments <= 0 || Current == null)
         {
-            MoveNext();
+            return;
         }
+
+        if (segments > 1)
+        {
+            var span = _path.Bytes.Span;
+            var length = span.Length;
+            var i = _offset;
+
+            while (segments > 1)
+            {
+                while (i < length && span[i] == (byte)'/')
+                {
+                    i++;
+                }
+
+                if (i >= length)
+                {
+                    _offset = length;
+                    Current = null;
+                    return;
+                }
+
+                var idx = span[i..].IndexOf((byte)'/');
+
+                if (idx < 0)
+                {
+                    _offset = length;
+                    Current = null;
+                    return;
+                }
+
+                i += idx;
+                segments--;
+            }
+
+            _offset = i;
+        }
+
+        MoveNext();
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

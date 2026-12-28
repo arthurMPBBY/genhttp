@@ -16,7 +16,7 @@ public sealed class TreeAssetsHandler : AbstractAssetsHandler
 
     protected override async ValueTask<IResponseContent?> Resolve(IRequestTarget target, ContentType? contentType = null, ReadOnlyMemory<byte>? contentEncoding = null)
     {
-        var (_, resource) = await _tree.FindAsync(target);
+        var (_, resource) = await _tree.FindAsync(target, advance: false);
 
         if (resource is not null)
         {

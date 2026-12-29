@@ -31,7 +31,7 @@ public sealed class ComplianceConcern(IHandler content) : IConcern
 
         if (header.Method == RequestMethod.Get || header.Method == RequestMethod.Head)
         {
-            if (header.Headers.ContainsKey(KnownHeaders.ContentLength) || header.Headers.ContainsKey(KnownHeaders.TransferEncoding))
+            if (AnnouncesContent(header.Headers))
             {
                 throw new ProviderException(ResponseStatus.BadRequest, "GET/HEAD requests must not contain a body");
             }
@@ -43,6 +43,34 @@ public sealed class ComplianceConcern(IHandler content) : IConcern
         }
 
         return content.HandleAsync(request);
+    }
+
+    /// <summary>
+    /// Checks whether the headers announce a body that is not empty.
+    /// </summary>
+    /// <remarks>
+    /// A Content-Length of zero declares that there is no content, which is valid
+    /// for any method (RFC 9110, section 8.6). All entries are checked, so a repeated
+    /// header cannot hide a body behind a leading zero.
+    /// </remarks>
+    private static bool AnnouncesContent(IRequestHeaders headers)
+    {
+        for (var i = 0; i < headers.Count; i++)
+        {
+            var entry = headers.GetMemoryEntry(i);
+
+            if (entry.Key == KnownHeaders.TransferEncoding)
+            {
+                return true;
+            }
+
+            if (entry.Key == KnownHeaders.ContentLength && !entry.Value.Span.SequenceEqual("0"u8))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

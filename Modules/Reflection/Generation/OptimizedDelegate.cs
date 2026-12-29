@@ -1,4 +1,5 @@
 using System.Linq.Expressions;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 using GenHTTP.Api.Content;
@@ -73,6 +74,11 @@ internal static class OptimizedDelegate
 
     private static bool IsRuntimeCompilationSupported()
     {
+        if (!RuntimeFeature.IsDynamicCodeSupported)
+        {
+            return false;
+        }
+
         if (RuntimeInformation.ProcessArchitecture is Architecture.Arm or Architecture.Arm64)
         {
             return false;
